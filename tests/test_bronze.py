@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # MAGIC %md
 # MAGIC # Bronze tests – evidence for the README
 # MAGIC Run after `src/bronze/01_bronze_ingest`. Every check prints PASS/FAIL, and the notebook

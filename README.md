@@ -43,7 +43,7 @@ Databricks (Free Edition, serverless) · PySpark + SQL · Unity Catalog `kl_dev`
 ## Testing
 `tests/test_silver_sessions` covers: counts and status mix matching an independent count from the raw file; named edge cases (S00109 created after its cancel, S00060 deleted, `no show`, S00124 in 2062); a re-run and a full refresh are both no-ops; loading the newer half of the log before the older half gives the same result; a late older update can't resurrect a deleted session.
 
-`tests/test_bronze` covers: row counts reconciled to source (69 / 256 / 115); re-run adds 0 rows; a re-sent file under a new name is skipped; `_record_key` is unique and metadata is never null; the page-3 schema change is captured; and the known data issues are still visible in Bronze.
+`tests/test_bronze` covers: row counts reconciled to source (69 / 256 / 115); re-run adds 0 rows; a re-sent file under a new name is skipped; `_record_key` is unique and metadata is never null; the page-3 schema change is captured; and the known data issues are still visible in Bronze. ![image_1796238765567.png](./image_1796238765567.png "image_1796238765567.png")
 
 ## Assumptions
 - The landing zone is immutable: a corrected extract arrives as a new file (new hash), never as an in-place overwrite.

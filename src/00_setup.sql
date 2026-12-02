@@ -6,10 +6,10 @@
 
 CREATE CATALOG IF NOT EXISTS kl_dev;
 
-CREATE SCHEMA IF NOT EXISTS kl_dev.landing COMMENT 'Raw files exactly as received from source systems';
-CREATE SCHEMA IF NOT EXISTS kl_dev.bronze  COMMENT 'Raw, append-only copies of source records plus ingestion metadata';
+CREATE SCHEMA IF NOT EXISTS kl_dev.landing COMMENT 'Raw files exactly as received from source systems/provided files';
+CREATE SCHEMA IF NOT EXISTS kl_dev.bronze  COMMENT 'Raw, append-only copies of source records with ingestion metadata';
 CREATE SCHEMA IF NOT EXISTS kl_dev.silver  COMMENT 'Cleaned, conformed, deduplicated, pseudonymised';
-CREATE SCHEMA IF NOT EXISTS kl_dev.gold    COMMENT 'Star schema and daily operational metrics';
+CREATE SCHEMA IF NOT EXISTS kl_dev.gold    COMMENT 'Star schema and daily operational metrics as sett by assignment';
 
 -- Landing zone. Upload the source files into these sub-folders:
 --   /Volumes/kl_dev/landing/raw/learners/learners.csv
