@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # MAGIC %md
 # MAGIC # Silver sessions – tests
 # MAGIC Run after `src/silver/02_silver_sessions`. Prints PASS/FAIL for each check and fails if any check fails.
