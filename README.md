@@ -7,6 +7,7 @@ Databricks (Free Edition, serverless) · PySpark + SQL · Unity Catalog `kl_dev`
 2. Upload `data/learners/*`, `data/sessions_cdc/*` and `data/contacts/*` into the matching folders under `/Volumes/kl_dev/landing/raw/`.
 3. Run `src/bronze/01_bronze_ingest`, then `tests/test_bronze`.
 4. Run `src/silver/02_silver_sessions`, then `tests/test_silver_sessions`.
+5. Run `src/00b_create_secret` once (it creates the pseudonymisation key), then `src/silver/03_silver_learners` and `tests/test_silver_learners`.
 
 ## Bronze design (Exercise A1)
 - **Faithful and replayable.** Every business field lands as `STRING`, plus `_raw` (the original line or record). Nothing is cleaned or deduplicated, so type drift can't break the load and Silver can always be rebuilt from Bronze.
@@ -26,12 +27,19 @@ Databricks (Free Edition, serverless) · PySpark + SQL · Unity Catalog `kl_dev`
 - In production this would be `AUTO CDC … SEQUENCE BY lsn APPLY AS DELETE WHEN op = 'd'` in a declarative pipeline, which has the same semantics. It's written out here so the logic is visible and testable.
 - **Result:** 256 events → 2 quarantined, 5 duplicates → 123 sessions (3 tombstones) → **120 current** (Attended 76, No-show 18, Booked 15, Cancelled 11).
 
+## Silver learners, SCD Type 2 (Exercise A3)
+- **History:** one row per real change, with `valid_from`, `valid_to` (exclusive; `9999-12-31` for the current version) and `is_current`. Exact duplicates are removed, including the same row written in two timestamp formats (L0022). Rows that change nothing are not new versions. **69 rows → 66 versions of 52 learners.**
+- **Out-of-order safe:** for each learner with new Bronze data, the whole history is rebuilt from Bronze and swapped in with one atomic MERGE. A late, older version therefore lands in the middle and the neighbouring `valid_to` dates are corrected. An append-only "close current, open new" approach can't do that.
+- **Pseudonymisation:** `learner_ref_token = HMAC-SHA256(key, digits-only learner_ref)`. The key is held in a secret scope and is never in code or data. It's deterministic, so Gold can join and count on the token, and the raw reference never leaves Bronze. It's keyed because a plain SHA-256 of a 10-digit reference can be reversed by brute force. It's still personal data under UK GDPR (pseudonymised, not anonymised). Only Mod-11-valid references are tokenised.
+- **Standardised:** phone → E.164, postcode → upper case with a single space, names → title case, both timestamp formats → UTC.
+
 ## Data issues found (all preserved in Bronze, handled in Silver)
 | Source | Issue | Handling (Silver) |
 |---|---|---|
 | learners | 69 rows for 52 learners: several versions each, and 2 exact duplicate rows (L0036, L0037) | Dedupe exact rows; SCD2 on `updated_at` |
 | learners | `updated_at` in two formats (`…T…Z` and `yyyy-MM-dd HH:mm:ss`) | Parse both to UTC |
-| learners | `learner_ref` missing (L0051) or containing spaces (L0029, L0031) | Strip spaces; validate Mod-11; quarantine invalid |
+| learners | `learner_ref` missing (L0051), fails Mod-11 (L0052) or contains spaces (L0029, L0031) | Strip non-digits. Invalid or missing → kept with `learner_ref_status` and a null token (allowed with a warning: dropping the learner would orphan their sessions) |
+| learners | L0052/L0007 and L0051/L0006 share DOB, postcode and phone | Likely twin siblings; not merged. Flagged for the source team |
 | learners | Phone numbers in mixed formats (`07…`, `+44…`, with spaces) | Normalise to E.164 |
 | sessions CDC | Events out of order (`lsn` goes backwards 9 times in file order); 5 exact duplicate events | Order by `lsn`, latest wins; dedupe |
 | sessions CDC | 3 deletes with null payload; 1 event with null `session_id` | Apply deletes; quarantine the null key |
@@ -41,12 +49,16 @@ Databricks (Free Edition, serverless) · PySpark + SQL · Unity Catalog `kl_dev`
 | contacts | `wait_time_s` sent as a string (`"11"`, `"41"`); `hold_time_s = -45` (CT000044) | Cast; quarantine negative durations |
 
 ## Testing
+`tests/test_silver_learners` covers: version counts; SCD2 integrity (one current row each, no gaps or overlaps); edge cases (L0001, L0022, L0046, L0051, L0052); no raw reference in Silver; tokens stable, distinct and keyed (not a plain SHA-256); re-run and full refresh are no-ops; a late older version is inserted mid-history.
+
 `tests/test_silver_sessions` covers: counts and status mix matching an independent count from the raw file; named edge cases (S00109 created after its cancel, S00060 deleted, `no show`, S00124 in 2062); a re-run and a full refresh are both no-ops; loading the newer half of the log before the older half gives the same result; a late older update can't resurrect a deleted session.
 
 `tests/test_bronze` covers: row counts reconciled to source (69 / 256 / 115); re-run adds 0 rows; a re-sent file under a new name is skipped; `_record_key` is unique and metadata is never null; the page-3 schema change is captured; and the known data issues are still visible in Bronze. ![image_1796238765567.png](./image_1796238765567.png "image_1796238765567.png")
 
 ## Assumptions
 - The landing zone is immutable: a corrected extract arrives as a new file (new hash), never as an in-place overwrite.
+- `learners.updated_at` values without a timezone (`yyyy-MM-dd HH:mm:ss`) are UTC, the same as the ISO values. This would be confirmed with the Bookings team.
+- Sessions CDC `c` and `u` events carry the full row image.
 - The API pages are a snapshot of one extract, so the overlap between pages is a paging artefact, not a real repeat call.
 
 ## With another day
