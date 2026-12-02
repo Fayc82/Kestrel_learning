@@ -10,6 +10,7 @@ Databricks (Free Edition, serverless) · PySpark + SQL · Unity Catalog `kl_dev`
 5. Run `src/00b_create_secret` once (it creates the pseudonymisation key), then `src/silver/03_silver_learners` and `tests/test_silver_learners`.
 6. Run `src/silver/04_silver_contacts`, then `src/silver/05_data_quality`, then `tests/test_silver_contacts_dq`.
 7. Run `src/gold/06_gold`, then `tests/test_gold`.
+8. Exercise B2: create the account groups `data-analysts`, `pii-readers` and `kl-pipelines`, then run `src/governance/07_governance.sql` **last**. After that, re-run pipelines only as a member of `pii-readers` or `kl-pipelines`.
 
 ## Bronze design (Exercise A1)
 - **Faithful and replayable.** Every business field lands as `STRING`, plus `_raw` (the original line or record). Nothing is cleaned or deduplicated, so type drift can't break the load and Silver can always be rebuilt from Bronze.
@@ -53,6 +54,9 @@ Databricks (Free Edition, serverless) · PySpark + SQL · Unity Catalog `kl_dev`
 | Parent Support | 30 | 72.0% | 513.5 |
 | Tutor Support | 21 | 82.4% | 594.1 |
 | Escalations | 13 | 75.0% | 582.5 |
+
+## Exercise B2: Governance
+See `docs/B2_governance.md`. In short: Gold already holds no phone numbers or full postcodes (minimisation first). Column masks are defined once as functions and attached wherever those columns exist, with one function (`can_see_pii()`) deciding who sees values in clear: `pii-readers` and the pipeline service principals, because a pipeline reading masked values would corrupt Silver. `data-analysts` get read-only access to Gold at schema level. No human group has access to Bronze or write access to prod.
 
 ## Data quality (Exercise A4)
 Checks are enforced in each Silver notebook. `05_data_quality` measures all 11 of them per run into `silver.dq_results`, and **blocks Gold** if a quarantine or warning rate exceeds its threshold (circuit breaker: stale but correct beats fresh but wrong).
